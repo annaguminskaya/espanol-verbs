@@ -132,31 +132,40 @@ function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.rand
 function sample(a){ return a[Math.floor(Math.random()*a.length)]; }
 function pickN(arr,n){ const copy=arr.slice(); shuffle(copy); return copy.slice(0,n); }
 
+function sameVerbForms(verb){
+  return ['pres','pret','fut'].flatMap(t => verb[t] || []).filter(Boolean);
+}
 function makeQuestion(verb, mode){
   if(mode==='ger' || mode==='part'){
     const answer = verb[mode];
     const prompt = mode==='ger' ? 'Forma de <b>gerundio</b>' : 'Forma de <b>participio</b>';
-    const pool = VERBS.map(v=>v[mode]).filter(x=>x && x!==answer);
-    const wrongs = uniquePick(pool, 3, answer);
-    const options = shuffle([answer, ...wrongs]);
+    // distractors: other forms of the same verb
+    const pool = [...sameVerbForms(verb), verb.ger, verb.part].filter(x=>x && x!==answer);
+    let wrongs = uniquePick(pool, 3, answer);
+    if(wrongs.length<3){
+      const fallback = VERBS.filter(v=>v.es!==verb.es).map(v=>v[mode]).filter(x=>x && x!==answer && !wrongs.includes(x));
+      wrongs = wrongs.concat(uniquePick(fallback, 3-wrongs.length, answer));
+    }
+    const options = shuffle([answer, ...wrongs].slice(0,4));
     return {verb, mode, person:null, prompt, answer, options};
   } else {
     const idx = Math.floor(Math.random()*verb.labels.length);
     const person = verb.labels[idx];
     const answer = verb[mode][idx];
     const prompt = `Forma de <b>${TENSE_LABEL[mode].toLowerCase()}</b> para <b>${PERSON_LABEL[person]||person}</b>`;
-    // distractors: same person from other verbs
-    const pool = VERBS.filter(v=>v.es!==verb.es && v.type===verb.type && v[mode] && v[mode].length>idx).map(v=>v[mode][idx]).filter(x=>x && x!==answer);
-    let wrongs = uniquePick(pool, 3, answer);
-    // fallback: same tense other persons of same verb
+    // distractors: other forms of the same verb (prefer other persons in the same tense)
+    const sameTense = verb[mode].filter((x,i)=>i!==idx && x && x!==answer);
+    let wrongs = uniquePick(sameTense, Math.min(2, sameTense.length), answer);
+    const allForms = sameVerbForms(verb).filter(x=>x!==answer && !wrongs.includes(x));
+    wrongs = wrongs.concat(uniquePick(allForms, 3-wrongs.length, answer));
+    // fallback: same person from other verbs
     if(wrongs.length<3){
-      const pool2 = verb[mode].filter((x,i)=>i!==idx && x && x!==answer && !wrongs.includes(x));
-      wrongs = wrongs.concat(uniquePick(pool2, 3-wrongs.length, answer));
+      const fallback = VERBS.filter(v=>v.es!==verb.es && v[mode] && v[mode].length>idx).map(v=>v[mode][idx]).filter(x=>x && x!==answer && !wrongs.includes(x));
+      wrongs = wrongs.concat(uniquePick(fallback, 3-wrongs.length, answer));
     }
-    // fallback: any
     if(wrongs.length<3){
-      const pool3 = VERBS.map(v=> (v[mode]&&v[mode][idx]) || v[mode]&&v[mode][0]).filter(x=>x && x!==answer && !wrongs.includes(x));
-      wrongs = wrongs.concat(uniquePick(pool3, 3-wrongs.length, answer));
+      const fallback = VERBS.map(v=>v[mode] && v[mode][idx]).filter(x=>x && x!==answer && !wrongs.includes(x));
+      wrongs = wrongs.concat(uniquePick(fallback, 3-wrongs.length, answer));
     }
     const options = shuffle([answer, ...wrongs].slice(0,4));
     return {verb, mode, person, prompt, answer, options};
